@@ -1,0 +1,512 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidSourceList(sources) {
+      return sources is list
+        && sources.size() <= 20
+        && (sources.size() == 0 || (
+          sources[0] is map
+          && sources[0].keys().hasOnly(['title', 'url', 'publisher', 'publishedAt'])
+          && 'title' in sources[0] && sources[0].title is string && sources[0].title.size() <= 300
+          && 'url' in sources[0] && sources[0].url is string && sources[0].url.size() <= 1000
+        ));
+    }
+
+    function isValidTagList(tags) {
+      return tags is list
+        && tags.size() <= 10
+        && (tags.size() == 0 || (tags[0] is string && tags[0].size() >= 1 && tags[0].size() <= 40));
+    }
+
+    function isValidCategoryList(cats) {
+      return cats is list
+        && cats.size() <= 15
+        && (cats.size() == 0 || (cats[0] is string && cats[0].size() >= 1 && cats[0].size() <= 40));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.uid == userId
+        && data.uid == request.auth.uid
+        && isNonEmptyStr(data.displayName, 120)
+        && isNonEmptyStr(data.email, 254)
+        && isOptionalStr(data, 'photoURL', 512)
+        && data.role == 'member'
+        && (!('preferredCategories' in data) || isValidCategoryList(data.preferredCategories))
+        && (!('pomodoroFocusMins' in data) || (data.pomodoroFocusMins is int && data.pomodoroFocusMins >= 5 && data.pomodoroFocusMins <= 120))
+        && (!('pomodoroShortBreakMins' in data) || (data.pomodoroShortBreakMins is int && data.pomodoroShortBreakMins >= 1 && data.pomodoroShortBreakMins <= 30))
+        && (!('pomodoroLongBreakMins' in data) || (data.pomodoroLongBreakMins is int && data.pomodoroLongBreakMins >= 5 && data.pomodoroLongBreakMins <= 60))
+        && isOptionalStr(data, 'searchEnginePreference', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.title, 160)
+        && data.mode in ['general', 'context']
+        && data.moduleContext is string && data.moduleContext.size() <= 64
+        && isOptionalStr(data, 'summary', 4000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, userId, conversationId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.conversationId == conversationId
+        && data.role in ['user', 'assistant']
+        && isNonEmptyStr(data.content, 30000)
+        && isOptionalStr(data, 'moduleContext', 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidResearch(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.query, 500)
+        && isOptionalStr(data, 'executiveSummary', 15000)
+        && isNonEmptyStr(data.fullReport, 45000)
+        && isValidSourceList(data.sources)
+        && data.savedToVault is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSearchHistory(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.query, 300)
+        && data.engine in ['google', 'scholar', 'news']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTask(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.title, 240)
+        && isNonEmptyStr(data.category, 60)
+        && data.priority in ['low', 'medium', 'high']
+        && isOptionalStr(data, 'dueDate', 32)
+        && data.completed is bool
+        && isOptionalStr(data, 'sourceRef', 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFocusSession(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.mode in ['focus', 'short_break', 'long_break']
+        && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 180
+        && isOptionalStr(data, 'taskId', 128)
+        && isOptionalStr(data, 'taskTitle', 240)
+        && data.completedAt is timestamp;
+    }
+
+    function isValidGoal(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.title, 240)
+        && data.horizon in ['daily', 'weekly', 'objective']
+        && isOptionalStr(data, 'reflection', 8000)
+        && data.completed is bool
+        && data.savedToVault is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.title, 200)
+        && isOptionalStr(data, 'problemStatement', 6000)
+        && isOptionalStr(data, 'targetCustomer', 4000)
+        && isOptionalStr(data, 'businessModel', 18000)
+        && isOptionalStr(data, 'marketResearch', 25000)
+        && isOptionalStr(data, 'challengerCritique', 25000)
+        && isOptionalStr(data, 'evaluation', 18000)
+        && isOptionalStr(data, 'assumptions', 10000)
+        && isOptionalStr(data, 'nextSteps', 10000)
+        && data.stage in ['exploring', 'validating', 'building', 'paused']
+        && isValidSourceList(data.sources)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDebate(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.topic, 400)
+        && data.mode in ['debate_ai', 'both_sides', 'socratic', 'critical_thinking']
+        && isOptionalStr(data, 'userPosition', 200)
+        && isOptionalStr(data, 'aiPosition', 200)
+        && data.difficulty in ['measured', 'rigorous', 'adversarial']
+        && data.style in ['philosophical', 'policy', 'analytical']
+        && isOptionalStr(data, 'transcript', 45000)
+        && isOptionalStr(data, 'review', 18000)
+        && data.status in ['active', 'reviewed']
+        && data.savedToVault is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedItem(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.title, 240)
+        && data.itemType in ['research', 'conversation', 'debate', 'business_idea', 'news', 'note', 'reflection', 'link']
+        && isNonEmptyStr(data.collection, 80)
+        && isValidTagList(data.tags)
+        && isNonEmptyStr(data.content, 50000)
+        && isOptionalStr(data, 'sourceUrl', 1000)
+        && isOptionalStr(data, 'sourceModule', 64)
+        && isOptionalStr(data, 'sourceId', 128)
+        && data.pinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMusicItem(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.title, 200)
+        && isOptionalStr(data, 'artist', 160)
+        && data.provider in ['youtube', 'spotify', 'external']
+        && isOptionalStr(data, 'embedUrl', 500)
+        && isOptionalStr(data, 'externalUrl', 500)
+        && isNonEmptyStr(data.collection, 80)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDailySnapshot(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.dateKey, 20)
+        && isOptionalStr(data, 'briefingMarkdown', 25000)
+        && (!('sources' in data) || isValidSourceList(data.sources))
+        && isNonEmptyStr(data.challengeQuestion, 500)
+        && isOptionalStr(data, 'challengeAnswer', 8000)
+        && isOptionalStr(data, 'challengeCritique', 15000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'role',
+          'preferredCategories', 'pomodoroFocusMins', 'pomodoroShortBreakMins',
+          'pomodoroLongBreakMins', 'searchEnginePreference', 'createdAt', 'updatedAt'
+        ])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'preferredCategories',
+          'pomodoroFocusMins', 'pomodoroShortBreakMins', 'pomodoroLongBreakMins',
+          'searchEnginePreference', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Conversations
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversation(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'title', 'mode', 'moduleContext', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'title', 'mode', 'moduleContext', 'summary', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversation(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'moduleContext', 'summary', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
+          allow list: if isValidId(userId) && isValidId(conversationId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isOwner(userId)
+            && isValidMessage(incoming(), userId, conversationId)
+            && incoming().keys().hasAll(['ownerId', 'conversationId', 'role', 'content', 'createdAt'])
+            && incoming().keys().hasOnly(['ownerId', 'conversationId', 'role', 'content', 'moduleContext', 'createdAt'])
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId));
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
+        }
+      }
+
+      // Research Reports
+      match /research/{researchId} {
+        allow get: if isValidId(userId) && isValidId(researchId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(researchId)
+          && isOwner(userId)
+          && isValidResearch(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'query', 'fullReport', 'sources', 'savedToVault', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'query', 'executiveSummary', 'fullReport', 'sources', 'savedToVault', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(researchId)
+          && isOwner(userId)
+          && isValidResearch(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['executiveSummary', 'fullReport', 'sources', 'savedToVault', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(researchId) && isOwner(userId);
+      }
+
+      // Search History
+      match /searchHistory/{searchId} {
+        allow get: if isValidId(userId) && isValidId(searchId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(searchId)
+          && isOwner(userId)
+          && isValidSearchHistory(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'query', 'engine', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'query', 'engine', 'createdAt'])
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(searchId) && isOwner(userId);
+      }
+
+      // Tasks
+      match /tasks/{taskId} {
+        allow get: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(taskId)
+          && isOwner(userId)
+          && isValidTask(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'title', 'category', 'priority', 'completed', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'title', 'category', 'priority', 'dueDate', 'completed', 'sourceRef', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(taskId)
+          && isOwner(userId)
+          && isValidTask(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'priority', 'dueDate', 'completed', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+      }
+
+      // Focus Sessions
+      match /focusSessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidFocusSession(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'mode', 'durationMinutes', 'completedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'mode', 'durationMinutes', 'taskId', 'taskTitle', 'completedAt'])
+          && incoming().completedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+
+      // Motivation Goals
+      match /goals/{goalId} {
+        allow get: if isValidId(userId) && isValidId(goalId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(goalId)
+          && isOwner(userId)
+          && isValidGoal(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'title', 'horizon', 'completed', 'savedToVault', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'title', 'horizon', 'reflection', 'completed', 'savedToVault', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(goalId)
+          && isOwner(userId)
+          && isValidGoal(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'horizon', 'reflection', 'completed', 'savedToVault', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(goalId) && isOwner(userId);
+      }
+
+      // Entrepreneur Studio Projects
+      match /entrepreneurProjects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(projectId)
+          && isOwner(userId)
+          && isValidProject(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'title', 'stage', 'sources', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly([
+            'ownerId', 'title', 'problemStatement', 'targetCustomer', 'businessModel',
+            'marketResearch', 'challengerCritique', 'evaluation', 'assumptions',
+            'nextSteps', 'stage', 'sources', 'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(projectId)
+          && isOwner(userId)
+          && isValidProject(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'problemStatement', 'targetCustomer', 'businessModel',
+            'marketResearch', 'challengerCritique', 'evaluation', 'assumptions',
+            'nextSteps', 'stage', 'sources', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+      }
+
+      // Debate Arena Sessions
+      match /debates/{debateId} {
+        allow get: if isValidId(userId) && isValidId(debateId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(debateId)
+          && isOwner(userId)
+          && isValidDebate(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'topic', 'mode', 'difficulty', 'style', 'status', 'savedToVault', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly([
+            'ownerId', 'topic', 'mode', 'userPosition', 'aiPosition', 'difficulty',
+            'style', 'transcript', 'review', 'status', 'savedToVault', 'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(debateId)
+          && isOwner(userId)
+          && isValidDebate(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (existing().status != 'reviewed' && incoming().diff(existing()).affectedKeys().hasOnly(['transcript', 'review', 'status', 'savedToVault', 'updatedAt']))
+            || (existing().status == 'reviewed' && incoming().diff(existing()).affectedKeys().hasOnly(['savedToVault', 'updatedAt']))
+          );
+        allow delete: if isValidId(userId) && isValidId(debateId) && isOwner(userId);
+      }
+
+      // Knowledge Vault Saved Items
+      match /savedItems/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(itemId)
+          && isOwner(userId)
+          && isValidSavedItem(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'title', 'itemType', 'collection', 'tags', 'content', 'pinned', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly([
+            'ownerId', 'title', 'itemType', 'collection', 'tags', 'content',
+            'sourceUrl', 'sourceModule', 'sourceId', 'pinned', 'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(itemId)
+          && isOwner(userId)
+          && isValidSavedItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'collection', 'tags', 'content', 'pinned', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
+
+      // Music Collection Items
+      match /musicItems/{musicId} {
+        allow get: if isValidId(userId) && isValidId(musicId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(musicId)
+          && isOwner(userId)
+          && isValidMusicItem(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'title', 'provider', 'collection', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'title', 'artist', 'provider', 'embedUrl', 'externalUrl', 'collection', 'createdAt'])
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(musicId) && isOwner(userId);
+      }
+
+      // Daily Snapshots
+      match /dailySnapshots/{dateKey} {
+        allow get: if isValidId(userId) && isValidId(dateKey) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(dateKey)
+          && isOwner(userId)
+          && isValidDailySnapshot(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'dateKey', 'challengeQuestion', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly([
+            'ownerId', 'dateKey', 'briefingMarkdown', 'sources',
+            'challengeQuestion', 'challengeAnswer', 'challengeCritique', 'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(dateKey)
+          && isOwner(userId)
+          && isValidDailySnapshot(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'briefingMarkdown', 'sources', 'challengeAnswer', 'challengeCritique', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(dateKey) && isOwner(userId);
+      }
+    }
+  }
+}

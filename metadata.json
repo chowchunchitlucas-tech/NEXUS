@@ -1,0 +1,6 @@
+{
+  "name": "NEXUS",
+  "description": "Think bigger. Understand more. An AI-powered personal intelligence, research, productivity, debate, and entrepreneurship platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

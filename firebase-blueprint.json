@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and preferences for an authenticated NEXUS user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "role": { "type": "string", "enum": ["member"] },
+        "preferredCategories": { "type": "array" },
+        "pomodoroFocusMins": { "type": "integer" },
+        "pomodoroShortBreakMins": { "type": "integer" },
+        "pomodoroLongBreakMins": { "type": "integer" },
+        "searchEnginePreference": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "AssistantConversation": {
+      "title": "AssistantConversation",
+      "description": "Private conversation session with the NEXUS mini AI assistant.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mode": { "type": "string", "enum": ["general", "context"] },
+        "moduleContext": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "mode", "moduleContext", "createdAt", "updatedAt"]
+    },
+    "AssistantMessage": {
+      "title": "AssistantMessage",
+      "description": "Individual turn inside an assistant conversation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 30000 },
+        "moduleContext": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "conversationId", "role", "content", "createdAt"]
+    },
+    "ResearchReport": {
+      "title": "ResearchReport",
+      "description": "Structured AI research report with verified source metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "query": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "executiveSummary": { "type": "string", "maxLength": 15000 },
+        "fullReport": { "type": "string", "minLength": 1, "maxLength": 45000 },
+        "sources": { "type": "array" },
+        "savedToVault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "query", "fullReport", "sources", "savedToVault", "createdAt", "updatedAt"]
+    },
+    "SearchHistoryItem": {
+      "title": "SearchHistoryItem",
+      "description": "Private web search history entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "query": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "engine": { "type": "string", "enum": ["google", "scholar", "news"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "query", "engine", "createdAt"]
+    },
+    "FocusTask": {
+      "title": "FocusTask",
+      "description": "Personal task item managed in Focus and Dashboard.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "completed": { "type": "boolean" },
+        "sourceRef": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "priority", "completed", "createdAt", "updatedAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Completed Pomodoro focus or break session log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["focus", "short_break", "long_break"] },
+        "durationMinutes": { "type": "integer" },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "taskTitle": { "type": "string", "maxLength": 240 },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "mode", "durationMinutes", "completedAt"]
+    },
+    "MotivationGoal": {
+      "title": "MotivationGoal",
+      "description": "Personal goal or reflection entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "horizon": { "type": "string", "enum": ["daily", "weekly", "objective"] },
+        "reflection": { "type": "string", "maxLength": 8000 },
+        "completed": { "type": "boolean" },
+        "savedToVault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "horizon", "completed", "savedToVault", "createdAt", "updatedAt"]
+    },
+    "EntrepreneurProject": {
+      "title": "EntrepreneurProject",
+      "description": "Private entrepreneurship venture workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "problemStatement": { "type": "string", "maxLength": 6000 },
+        "targetCustomer": { "type": "string", "maxLength": 4000 },
+        "businessModel": { "type": "string", "maxLength": 18000 },
+        "marketResearch": { "type": "string", "maxLength": 25000 },
+        "challengerCritique": { "type": "string", "maxLength": 25000 },
+        "evaluation": { "type": "string", "maxLength": 18000 },
+        "assumptions": { "type": "string", "maxLength": 10000 },
+        "nextSteps": { "type": "string", "maxLength": 10000 },
+        "stage": { "type": "string", "enum": ["exploring", "validating", "building", "paused"] },
+        "sources": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "stage", "sources", "createdAt", "updatedAt"]
+    },
+    "DebateSession": {
+      "title": "DebateSession",
+      "description": "Intellectual Gym debate or Socratic challenge record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "mode": { "type": "string", "enum": ["debate_ai", "both_sides", "socratic", "critical_thinking"] },
+        "userPosition": { "type": "string", "maxLength": 200 },
+        "aiPosition": { "type": "string", "maxLength": 200 },
+        "difficulty": { "type": "string", "enum": ["measured", "rigorous", "adversarial"] },
+        "style": { "type": "string", "enum": ["philosophical", "policy", "analytical"] },
+        "transcript": { "type": "string", "maxLength": 45000 },
+        "review": { "type": "string", "maxLength": 18000 },
+        "status": { "type": "string", "enum": ["active", "reviewed"] },
+        "savedToVault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "topic", "mode", "difficulty", "style", "status", "savedToVault", "createdAt", "updatedAt"]
+    },
+    "KnowledgeVaultItem": {
+      "title": "KnowledgeVaultItem",
+      "description": "Private saved item in the Knowledge Vault.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "itemType": { "type": "string", "enum": ["research", "conversation", "debate", "business_idea", "news", "note", "reflection", "link"] },
+        "collection": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tags": { "type": "array" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 50000 },
+        "sourceUrl": { "type": "string", "maxLength": 1000 },
+        "sourceModule": { "type": "string", "maxLength": 64 },
+        "sourceId": { "type": "string", "maxLength": 128 },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "itemType", "collection", "tags", "content", "pinned", "createdAt", "updatedAt"]
+    },
+    "MusicCollectionItem": {
+      "title": "MusicCollectionItem",
+      "description": "Saved music embed or link in the Music module.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "artist": { "type": "string", "maxLength": 160 },
+        "provider": { "type": "string", "enum": ["youtube", "spotify", "external"] },
+        "embedUrl": { "type": "string", "maxLength": 500 },
+        "externalUrl": { "type": "string", "maxLength": 500 },
+        "collection": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "provider", "collection", "createdAt"]
+    },
+    "DailySnapshot": {
+      "title": "DailySnapshot",
+      "description": "User-scoped daily briefing and intellectual challenge state.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "briefingMarkdown": { "type": "string", "maxLength": 25000 },
+        "sources": { "type": "array" },
+        "challengeQuestion": { "type": "string", "maxLength": 500 },
+        "challengeAnswer": { "type": "string", "maxLength": 8000 },
+        "challengeCritique": { "type": "string", "maxLength": 15000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "dateKey", "challengeQuestion", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and settings."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/AssistantConversation" },
+      "description": "Private assistant conversations owned by userId."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AssistantMessage" },
+      "description": "Messages belonging to a user's assistant conversation."
+    },
+    "/users/{userId}/research/{researchId}": {
+      "schema": { "$ref": "#/entities/ResearchReport" },
+      "description": "Private AI research reports."
+    },
+    "/users/{userId}/searchHistory/{searchId}": {
+      "schema": { "$ref": "#/entities/SearchHistoryItem" },
+      "description": "Private Google Search queries."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/FocusTask" },
+      "description": "Private user tasks."
+    },
+    "/users/{userId}/focusSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Private completed Pomodoro focus sessions."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/MotivationGoal" },
+      "description": "Private goals and reflection notes."
+    },
+    "/users/{userId}/entrepreneurProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/EntrepreneurProject" },
+      "description": "Private Entrepreneur Studio venture projects."
+    },
+    "/users/{userId}/debates/{debateId}": {
+      "schema": { "$ref": "#/entities/DebateSession" },
+      "description": "Private Debate Arena transcripts and reviews."
+    },
+    "/users/{userId}/savedItems/{itemId}": {
+      "schema": { "$ref": "#/entities/KnowledgeVaultItem" },
+      "description": "Private Knowledge Vault saved items."
+    },
+    "/users/{userId}/musicItems/{musicId}": {
+      "schema": { "$ref": "#/entities/MusicCollectionItem" },
+      "description": "Private Music links and embeds."
+    },
+    "/users/{userId}/dailySnapshots/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailySnapshot" },
+      "description": "Private daily briefing and challenge state."
+    }
+  }
+}

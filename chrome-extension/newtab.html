@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS — New Tab</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0b0d10;
+        color: #eceef2;
+        font-family: system-ui, -apple-system, sans-serif;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 24px;
+        border-bottom: 1px solid #1e232c;
+        background: #0f1217;
+      }
+      .brand { font-weight: 600; letter-spacing: 0.14em; font-size: 14px; }
+      .controls { display: flex; gap: 12px; align-items: center; }
+      input {
+        background: #141820;
+        border: 1px solid #262c37;
+        color: #eceef2;
+        padding: 6px 10px;
+        border-radius: 6px;
+        width: 280px;
+        font-size: 13px;
+      }
+      button {
+        background: #4c6ef5;
+        color: white;
+        border: none;
+        padding: 7px 14px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      main { flex: 1; display: flex; }
+      iframe { flex: 1; border: none; width: 100%; height: calc(100vh - 57px); }
+      .setup {
+        margin: auto;
+        max-width: 480px;
+        padding: 32px;
+        background: #12151b;
+        border: 1px solid #1e232c;
+        border-radius: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">NEXUS</div>
+      <div class="controls">
+        <input id="nexusUrlInput" type="url" placeholder="https://your-nexus-app-url" />
+        <button id="saveUrlBtn">Connect Workspace</button>
+      </div>
+    </header>
+    <main id="viewport"></main>
+    <script src="newtab.js"></script>
+  </body>
+</html>
